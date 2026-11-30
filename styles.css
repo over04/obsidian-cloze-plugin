@@ -36,7 +36,8 @@ u.cloze.cloze-hide{
 }
 
 /* embedded segments */
-.cloze-hide > .cloze-content {
+.cloze-hide > .cloze-content,
+.cm-cloze-hidden {
 	opacity: 0 !important;
 }
 

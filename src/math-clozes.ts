@@ -1,46 +1,59 @@
 import { renderMath } from 'obsidian';
 import { ATTRS } from './const';
-
-const closeToken = '⟦/cloze⟧';
-const markerPattern = /⟦cloze(?::[^⟧]*)?⟧|⟦\/cloze⟧/g;
-const pairPattern = /⟦cloze(?::([^⟧]*))?⟧((?:(?!⟦cloze)[\s\S])*?)⟦\/cloze⟧/g;
+import { ClozeRange, closeToken, markerPattern } from './cloze-markers';
 
 export interface PreparedMath {
 	tex: string;
 	clean: string;
-	before: string;
-	after: string;
-	answers: { color: string; hint?: string }[];
+	answers: { color: string; cloze: ClozeRange; group?: string }[];
 }
 
-export function prepareMathClozes(source: string, before = '', after = ''): PreparedMath | null {
-	const markers = source.match(markerPattern);
-	if (!markers) return null;
-
-	// A selection can include a dollar delimiter on either edge of the formula.
-	if (markers[0] === closeToken) {
-		const opening = before.match(/(⟦cloze(?::[^⟧]*)?⟧)(\s*)$/);
-		if (opening) {
-			source = opening[1] + source;
-			before = before.slice(0, opening.index) + opening[2];
-		}
-	}
-	if (markers[markers.length - 1] !== closeToken) {
-		const closing = after.match(/^(\s*)⟦\/cloze⟧/);
-		if (closing) {
-			source += closeToken;
-			after = closing[1] + after.slice(closing[0].length);
-		}
+export function prepareMathClozes(
+	source: string,
+	from: number,
+	clozes: readonly ClozeRange[],
+	getGroup?: (cloze: ClozeRange) => string,
+): PreparedMath | null {
+	const markers = Array.from(source.matchAll(markerPattern));
+	if (!markers.length) return null;
+	const to = from + source.length;
+	const withinMath = (position: number) => position >= from && position < to;
+	const answersInMath = clozes.filter(cloze => withinMath(cloze.from) || withinMath(cloze.contentTo));
+	const last = markers[markers.length - 1];
+	const lastFrom = from + last.index!;
+	if (last[0] !== closeToken && !answersInMath.some(cloze => cloze.from === lastFrom)) {
+		// Keep an unfinished answer masked to the end of its own formula.
+		answersInMath.push({ from: lastFrom, contentFrom: lastFrom + last[0].length,
+			contentTo: to, to, hint: last[1] });
 	}
 
 	const answers: PreparedMath['answers'] = [];
-	const tex = source.replace(pairPattern, (_, hint: string | undefined, content: string) => {
-		// Obsidian's MathJax strips custom classes, but preserves TeX color.
+	let tex = '';
+	let cursor = 0;
+	for (const cloze of answersInMath) {
+		const start = Math.max(0, cloze.contentFrom - from);
+		const end = Math.min(source.length, cloze.contentTo - from);
+		const content = source.slice(start, end).replace(markerPattern, '');
+		if (!content.trim()) continue;
+		// MathJax preserves inline TeX color, which lets us locate the answer after typesetting.
 		const color = 0x1d4e00 + answers.length;
-		answers.push({ color: `rgb(${color >> 16}, ${(color >> 8) & 255}, ${color & 255})`, hint });
-		return `\\textcolor{#${color.toString(16)}}{${content}}`;
-	});
-	return answers.length ? { tex, clean: source.replace(pairPattern, '$2'), before, after, answers } : null;
+		answers.push({ color: `rgb(${color >> 16}, ${(color >> 8) & 255}, ${color & 255})`,
+			cloze, group: getGroup?.(cloze) });
+		tex += source.slice(cursor, start).replace(markerPattern, '');
+		tex += `\\textcolor{#${color.toString(16)}}{${content}}`;
+		cursor = end;
+	}
+	tex += source.slice(cursor).replace(markerPattern, '');
+	return { tex, clean: source.replace(markerPattern, ''), answers };
+}
+
+export function setClozeHint(cloze: HTMLElement, hint?: string) {
+	if (hint === undefined) return;
+	try {
+		cloze.setAttribute(ATTRS.hint, decodeURIComponent(hint));
+	} catch {
+		cloze.setAttribute(ATTRS.hint, hint);
+	}
 }
 
 export function markMathAnswers(math: Element, prepared: PreparedMath, reading: boolean): boolean {
@@ -61,14 +74,9 @@ export function markMathAnswers(math: Element, prepared: PreparedMath, reading: 
 		if (reading) {
 			answer.classList.add('cloze-custom');
 			content.classList.add('cloze-content');
-			const hint = prepared.answers[index].hint;
-			if (hint !== undefined) {
-				try {
-					answer.setAttribute(ATTRS.hint, decodeURIComponent(hint));
-				} catch {
-					answer.setAttribute(ATTRS.hint, hint);
-				}
-			}
+			const { cloze, group } = prepared.answers[index];
+			setClozeHint(answer, cloze.hint);
+			if (group) answer.dataset.clozeGroup = group;
 		}
 	});
 	return true;

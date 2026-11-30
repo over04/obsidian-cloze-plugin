@@ -7,7 +7,9 @@ import utils from './utils';
 import { ATTRS, CLASSES } from './const';
 import clozeEditorExtension from './editor-extension';
 import { ReadingClozeUnderlines } from './cloze-underlines';
-import { markMathAnswers, prepareMathClozes, PreparedMath, renderCleanMath } from './math-clozes';
+import { markMathAnswers, PreparedMath, renderCleanMath, setClozeHint } from './math-clozes';
+import { prepareReadingClozes } from './reading-clozes';
+import { wrapClozeLines } from './cloze-markers';
 import langs from './lang/en';
 
 export default class ClozePlugin extends Plugin {
@@ -17,7 +19,7 @@ export default class ClozePlugin extends Plugin {
 
 	async onload() {
 		await this.loadSettings();
-		this.registerEditorExtension(clozeEditorExtension);
+		this.registerEditorExtension(clozeEditorExtension(() => this.isPreviewHide));
 		this.addSettingTab(new SettingTab(this.app, this));
 		this.initRibbon();
 		this.initEditorMenu();
@@ -128,18 +130,8 @@ export default class ClozePlugin extends Plugin {
 		const preparedMath = new WeakMap<HTMLElement, PreparedMath>();
 		this.registerMarkdownPostProcessor(element => {
 			if (!this.checkTags()) return;
-			for (const math of Array.from(element.querySelectorAll<HTMLElement>('.math:not(.is-loaded)'))) {
-				const previous = math.previousSibling;
-				const next = math.nextSibling;
-				const before = previous?.nodeType === Node.TEXT_NODE ? previous.nodeValue ?? '' : '';
-				const after = next?.nodeType === Node.TEXT_NODE ? next.nodeValue ?? '' : '';
-				const prepared = prepareMathClozes(math.textContent ?? '', before, after);
-				if (!prepared) continue;
+			for (const [math, prepared] of prepareReadingClozes(element)) {
 				preparedMath.set(math, prepared);
-				if (previous && before !== prepared.before) previous.nodeValue = prepared.before;
-				if (next && after !== prepared.after) next.nodeValue = prepared.after;
-				// Render these formulas ourselves so an asynchronous native render
-				// can't display the source markers or the temporary TeX.
 				math.classList.replace('math', 'cloze-math-pending');
 				math.textContent = '';
 			}
@@ -168,7 +160,12 @@ export default class ClozePlugin extends Plugin {
 					if (!markMathAnswers(rendered, prepared, true)) {
 						// A selection can cut across TeX groups. Keep the original expression usable.
 						rendered = renderCleanMath(math, prepared);
-						math.classList.add('cloze-custom');
+						const answer = prepared.answers[0];
+						if (answer) {
+							math.classList.add('cloze-custom');
+							if (answer.group) math.dataset.clozeGroup = answer.group;
+							setClozeHint(math, answer.cloze.hint);
+						}
 					}
 					math.replaceChildren(rendered);
 					math.classList.replace('cloze-math-pending', 'math');
@@ -176,8 +173,6 @@ export default class ClozePlugin extends Plugin {
 				}
 			}
 
-			// Convert markers that surround ordinary Markdown or a whole formula.
-			this.transformCustomClozes(element);
 
 			// bracketed texts need to be surrounded with span
 			if (this.settings.includeBracketed) {
@@ -198,9 +193,10 @@ export default class ClozePlugin extends Plugin {
 				});
 			
 			const host = containerEl ?? element;
-			const inEditor = host.closest('.markdown-source-view');
-			const inReadingView = host.closest('.markdown-preview-view, .markdown-preview-section');
-			this.toggleAllHide(element, !inEditor && Boolean(inReadingView || this.isPreviewMode()) && this.isPreviewHide);
+			const active = this.app.workspace.getActiveViewOfType(MarkdownView);
+			const inPreview = host.closest('.markdown-preview-view, .markdown-preview-section, .is-live-preview') ||
+				active?.containerEl.querySelector('.is-live-preview') || this.isPreviewMode();
+			this.toggleAllHide(element, Boolean(inPreview) && this.isPreviewHide);
 
 			const measuredClozes = Array.from(element.querySelectorAll<HTMLElement>(
 				'.cloze-custom.cloze, .cloze:has(.math, mjx-container)',
@@ -332,80 +328,6 @@ export default class ClozePlugin extends Plugin {
 		return selectors.join(', ');
 	}
 
-	transformCustomClozes = (element: HTMLElement) => {
-		const openPattern = /⟦cloze(?::([^⟧]*))?⟧/;
-		const closeToken = '⟦/cloze⟧';
-		const blockSelector = 'p, h1, h2, h3, h4, h5, h6, li, td, th, blockquote, pre, div';
-		const getBlock = (node: Text): Element | HTMLElement => {
-			let parent = node.parentElement;
-			while (parent && parent !== element && !parent.matches(blockSelector)) {
-				parent = parent.parentElement;
-			}
-			return parent || element;
-		};
-
-		// Process one pair at a time so DOM ranges remain valid.
-		for (let attempt = 0; attempt < 100; attempt++) {
-			const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
-				acceptNode: (node) => {
-					const parent = (node as Text).parentElement;
-					if (!parent || parent.closest('code, pre, script, style, .cloze')) {
-						return NodeFilter.FILTER_REJECT;
-					}
-					return NodeFilter.FILTER_ACCEPT;
-				}
-			});
-			const textNodes: Text[] = [];
-			while (walker.nextNode()) textNodes.push(walker.currentNode as Text);
-
-			let start: { node: Text; index: number; token: string; hint?: string } | null = null;
-			let end: { node: Text; index: number } | null = null;
-			for (const node of textNodes) {
-				const value = node.nodeValue || '';
-				if (!start) {
-					const match = openPattern.exec(value);
-					if (match) start = { node, index: match.index, token: match[0], hint: match[1] };
-				}
-				if (start) {
-					const searchFrom = node === start.node ? start.index + start.token.length : 0;
-					const closeIndex = value.indexOf(closeToken, searchFrom);
-					if (closeIndex >= 0) {
-						end = { node, index: closeIndex };
-						break;
-					}
-				}
-			}
-			if (!start || !end) return;
-			if (getBlock(start.node) !== getBlock(end.node)) return;
-
-			const sameTextNode = start.node === end.node;
-			const range = document.createRange();
-			range.setStart(start.node, start.index + start.token.length);
-			range.setEnd(end.node, end.index);
-			if (range.collapsed) return;
-
-			const fragment = range.extractContents();
-			const cloze = document.createElement('span');
-			cloze.className = 'cloze-custom';
-			if (start.hint !== undefined) {
-				try {
-					cloze.setAttribute(ATTRS.hint, decodeURIComponent(start.hint));
-				} catch (_) {
-					cloze.setAttribute(ATTRS.hint, start.hint);
-				}
-			}
-			cloze.appendChild(fragment);
-			range.insertNode(cloze);
-
-			// Extracting the content leaves the delimiter text outside the new span.
-			start.node.nodeValue = (start.node.nodeValue || '').replace(start.token, '');
-			const closeNode = sameTextNode ? cloze.nextSibling : end.node;
-			if (closeNode && closeNode.nodeType === Node.TEXT_NODE) {
-				closeNode.nodeValue = (closeNode.nodeValue || '').replace(closeToken, '');
-			}
-		}
-	}
-
 	transformBracketedText = (element: HTMLElement) => {
 		const items = element.querySelectorAll("p, h1, h2, h3, h4, h5, li, td, th, code");
 		items.forEach((item: HTMLElement) => {
@@ -489,16 +411,20 @@ export default class ClozePlugin extends Plugin {
 
 	toggleHide(target: HTMLElement | null) {
 		if(!target) return;
-		if (target.getAttribute(ATTRS.hide)) {
-			this.showClozeContent(target);
-		} else {
-			this.hideClozeContent(target);
+		const group = target.dataset.clozeGroup;
+		const clozes = group === undefined ? [target] : Array.from(target.ownerDocument.querySelectorAll<HTMLElement>(
+			`.cloze[data-cloze-group="${CSS.escape(group)}"]`,
+		));
+		const hide = !target.hasAttribute(ATTRS.hide);
+		for (const cloze of clozes) {
+			if (hide) this.hideClozeContent(cloze);
+			else this.showClozeContent(cloze);
 		}
 	}
 
 	toggleAllHide(dom: HTMLElement | Document | null = document, hide: boolean) {
 		if (dom && this.checkTags()) {
-			const marks = dom.querySelectorAll<HTMLElement>(this.clozeSelector());
+			const marks = dom.querySelectorAll<HTMLElement>('.cloze');
 			if (hide) {
 				marks.forEach((mark) => {
 					this.hideClozeContent(mark);
@@ -517,28 +443,24 @@ export default class ClozePlugin extends Plugin {
 		const leafContainer = mostRecentLeaf.containerEl as HTMLElement;
 		if (!leafContainer) return;
 
-		if (this.isPreviewMode()) {
-			const nodeContainers = leafContainer.querySelectorAll<HTMLElement>('.markdown-preview-view');
-			nodeContainers.forEach((nodeContainer) => {
-				this.toggleAllHide(nodeContainer, !this.isPreviewHide);
-			});
-			this.isPreviewHide = !this.isPreviewHide;
-		}
-		// In editing modes Clozes are always visible; the toggle command is intentionally a no-op.
+		const containers = leafContainer.querySelectorAll<HTMLElement>('.markdown-preview-view, .is-live-preview');
+		if (!containers.length) return;
+		this.isPreviewHide = !this.isPreviewHide;
+		containers.forEach(container => this.toggleAllHide(container, this.isPreviewHide));
+		this.app.workspace.updateOptions();
 	}
 
 	addCloze = (editor: Editor, needHint?: boolean) => {
 		const currentStr = editor.getSelection();
 		const content = currentStr.replace(/⟦cloze(?::[^⟧]*)?⟧([\s\S]*?)⟦\/cloze⟧/g, "$1");
+		const firstColumn = editor.getCursor('from').ch;
 		if (needHint) {
 			new HintModal(this.app, content, (hint) => {
-				const newStr = `⟦cloze:${encodeURIComponent(hint)}⟧${content}⟦/cloze⟧`;
-				editor.replaceSelection(newStr);
+				editor.replaceSelection(wrapClozeLines(content, firstColumn, hint));
 				editor.blur();
 			}).open();
 		} else {
-			const newStr = `⟦cloze⟧${content}⟦/cloze⟧`;
-			editor.replaceSelection(newStr);
+			editor.replaceSelection(wrapClozeLines(content, firstColumn));
 			editor.blur();
 		}
 	}
