@@ -106,9 +106,12 @@ u.cloze.cloze-hide{
 
 .cloze-underline-layer {
 	inset: 0 auto auto 0;
+	width: 1px;
+	height: 1px;
 }
 
 .cloze-underline-row {
+	margin-top: 1px;
 	border-top: var(--cloze-underline-width) var(--cloze-underline-style) var(--cloze-underline-color);
 }
 

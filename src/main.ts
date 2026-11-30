@@ -164,8 +164,10 @@ export default class ClozePlugin extends Plugin {
 			
 			this.toggleAllHide(element, this.isAllHide());
 
-			const mathClozes = Array.from(element.querySelectorAll<HTMLElement>('.cloze:has(.math, mjx-container)'));
-			if (mathClozes.length) context.addChild(new ReadingClozeUnderlines(element, mathClozes));
+			const measuredClozes = Array.from(element.querySelectorAll<HTMLElement>(
+				'.cloze-custom.cloze, .cloze:has(.math, mjx-container)',
+			));
+			if (measuredClozes.length) context.addChild(new ReadingClozeUnderlines(element, measuredClozes));
 		})
 	}
 
