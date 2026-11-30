@@ -6,6 +6,7 @@ import HintModal from './components/modal-hint';
 import utils from './utils';
 import { ATTRS, CLASSES } from './const';
 import clozeEditorExtension from './editor-extension';
+import { ReadingClozeUnderlines } from './cloze-underlines';
 import langs from './lang/en';
 
 export default class ClozePlugin extends Plugin {
@@ -162,6 +163,9 @@ export default class ClozePlugin extends Plugin {
 				});
 			
 			this.toggleAllHide(element, this.isAllHide());
+
+			const mathClozes = Array.from(element.querySelectorAll<HTMLElement>('.cloze:has(.math, mjx-container)'));
+			if (mathClozes.length) context.addChild(new ReadingClozeUnderlines(element, mathClozes));
 		})
 	}
 

@@ -3,10 +3,13 @@ import {
 	Decoration,
 	DecorationSet,
 	EditorView,
+	RectangleMarker,
 	ViewPlugin,
 	ViewUpdate,
 	keymap,
+	layer,
 } from '@codemirror/view';
+import { measureUnderlineRows } from './cloze-underlines';
 
 const CLOSE_TOKEN = '⟦/cloze⟧';
 
@@ -148,6 +151,87 @@ function isLivePreview(view: EditorView): boolean {
 	return view.dom.closest('.is-live-preview') !== null;
 }
 
+function sameVisualPosition(view: EditorView, first: number, second: number, side: -1 | 1): boolean {
+	const a = view.coordsAtPos(first, side);
+	const b = view.coordsAtPos(second, side);
+	return a !== null && b !== null &&
+		Math.abs(a.left - b.left) < 0.5 && a.top < b.bottom && b.top < a.bottom;
+}
+
+function copyClozeSelection(event: ClipboardEvent, view: EditorView): boolean {
+	if (!isLivePreview(view) || !view.hasFocus || !event.clipboardData) return false;
+
+	const selections = view.state.selection.ranges.filter(range => !range.empty);
+	if (!selections.length) return false;
+
+	const doc = view.state.doc.toString();
+	const clozes = parseClozes(doc);
+	let adjusted = false;
+	const copied = selections.map(({ from, to }) => {
+		let text = '';
+		let position = from;
+		for (const cloze of clozes) {
+			if (cloze.to <= from) continue;
+			if (cloze.from >= to) break;
+
+			text += doc.slice(position, Math.max(position, cloze.from));
+			const content = doc.slice(cloze.contentFrom, cloze.contentTo);
+			const first = cloze.contentTo - content.trimStart().length;
+			const last = cloze.contentFrom + content.trimEnd().length;
+			// Hidden Markdown syntax can give two source offsets the same visible edge.
+			const coversContent = first < last &&
+				(from <= first || sameVisualPosition(view, first, from, 1)) &&
+				(to >= last || sameVisualPosition(view, last, to, -1));
+			if (coversContent || (from <= cloze.from && to >= cloze.to)) {
+				text += doc.slice(cloze.from, cloze.to);
+			} else {
+				const start = Math.max(from, cloze.contentFrom);
+				const end = Math.min(to, cloze.contentTo);
+				if (start < end) text += doc.slice(start, end);
+			}
+			position = Math.min(to, cloze.to);
+		}
+		text += doc.slice(position, to);
+		adjusted ||= text !== doc.slice(from, to);
+		return text;
+	});
+
+	if (!adjusted) return false;
+	const lineBreak = view.state.lineBreak;
+	event.clipboardData.clearData();
+	event.clipboardData.setData('text/plain', copied.join('\n').replace(/\n/g, lineBreak));
+	return true;
+}
+
+const clozeUnderlineLayer = layer({
+	above: true,
+	class: 'cm-cloze-underlines',
+	update: () => false,
+	markers(view) {
+		const layer = view.scrollDOM.querySelector(':scope > .cm-cloze-underlines');
+		if (!layer || !isLivePreview(view)) return [];
+
+		const groups = new Map<string, HTMLElement[]>();
+		for (const fragment of Array.from(view.contentDOM.querySelectorAll<HTMLElement>('[data-cloze-line]'))) {
+			const line = fragment.dataset.clozeLine!;
+			const group = groups.get(line);
+			if (group) group.push(fragment);
+			else groups.set(line, [fragment]);
+		}
+
+		const origin = layer.getBoundingClientRect();
+		return Array.from(groups.values()).flatMap(fragments =>
+			measureUnderlineRows(fragments).map(row => new RectangleMarker(
+				'cloze-underline-row',
+				(row.left - origin.left) / view.scaleX,
+				(row.underline - origin.top) / view.scaleY,
+				(row.right - row.left) / view.scaleX,
+				0,
+			)),
+		);
+	},
+});
+
 class ClozeEditorView {
 	decorations: DecorationSet = Decoration.none;
 	atomicRanges: DecorationSet = Decoration.none;
@@ -209,14 +293,11 @@ class ClozeEditorView {
 					// first visible character prevents underlines beneath list indentation.
 					if (firstContentIndex >= 0 && textTo > textFrom) {
 						decorations.push(Decoration.mark({
-							class: 'cloze-custom cm-cloze-content',
+							class: cursorInside ? 'cm-cloze-content cm-cloze-cursor-inside' : 'cm-cloze-content',
+							attributes: { 'data-cloze-line': String(textFrom) },
+							// Replacements such as MathJax widgets can meet either boundary.
+							inclusive: true,
 						}).range(textFrom, textTo));
-
-						if (cursorInside) {
-							decorations.push(Decoration.mark({
-								class: 'cm-cloze-cursor-inside',
-							}).range(textFrom, textTo));
-						}
 					}
 					offset += line.length + 1;
 				}
@@ -229,6 +310,8 @@ class ClozeEditorView {
 
 const clozeEditorExtension = [
 	protectClozeMarkers,
+	Prec.high(EditorView.domEventHandlers({ copy: copyClozeSelection })),
+	clozeUnderlineLayer,
 	Prec.highest(keymap.of([
 		{ key: 'Backspace', run: handleClozeBackspace },
 		{ key: 'Delete', run: handleClozeDelete },

@@ -87,16 +87,31 @@ u.cloze.cloze-hide{
 /* Live Preview clozes remain visible and editable. */
 .cm-cloze-content {
 	cursor: text !important;
-	/* Use text decoration rather than border-box borders: border-bottom also
-	   draws under indentation and can create stray horizontal rules on Enter. */
-	border-bottom: none !important;
-	text-decoration-line: underline;
-	text-decoration-style: var(--cloze-underline-style);
-	text-decoration-color: var(--cloze-underline-color);
-	text-decoration-thickness: var(--cloze-underline-width);
 }
 
 .cm-cloze-cursor-inside {
 	background-color: var(--background-modifier-hover);
 	border-radius: 2px;
+}
+
+.cloze.cloze-measured-underline {
+	border-bottom: none !important;
+}
+
+.cloze-underline-layer,
+.cloze-underline-row {
+	position: absolute;
+	pointer-events: none;
+}
+
+.cloze-underline-layer {
+	inset: 0 auto auto 0;
+}
+
+.cloze-underline-row {
+	border-top: var(--cloze-underline-width) var(--cloze-underline-style) var(--cloze-underline-color);
+}
+
+.cloze-fixed-width .cloze-hide > .cloze-underline-layer {
+	display: none;
 }
