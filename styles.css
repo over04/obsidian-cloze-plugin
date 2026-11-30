@@ -80,3 +80,37 @@ u.cloze.cloze-hide{
 .modal-hint-setting input{
 	width: 100%;
 }
+
+
+/* Live Preview custom clozes are CodeMirror decorations, not HTML wrappers. */
+.cm-cloze-content {
+	cursor: pointer;
+}
+
+.cm-cloze-content.cloze-hide,
+.cm-cloze-content.cloze-hide * {
+	color: transparent !important;
+	text-shadow: none !important;
+}
+
+.cm-cloze-content.cloze-hide * {
+	pointer-events: none;
+}
+
+.cm-cloze-content.cloze-hide .katex,
+.cm-cloze-content.cloze-hide mjx-container {
+	visibility: hidden;
+}
+
+.cm-cloze-content.cloze-hide[data-cloze-hint]::before {
+	content: attr(data-cloze-hint);
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: max-content;
+	color: var(--cloze-hint-color);
+	font-size: var(--cloze-hint-font-size);
+	text-shadow: none;
+	pointer-events: none;
+	white-space: nowrap;
+}

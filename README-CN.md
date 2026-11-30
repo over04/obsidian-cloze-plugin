@@ -30,6 +30,8 @@ p.s.刚发现 [Spaced Repetition](https://www.stephenmwangi.com/obsidian-spaced-
 
 <img src="https://raw.githubusercontent.com/dearvikki/obsidian-cloze-plugin/main/assets/editor-menu.png" width="400" />
 
+自定义填空使用纯文本标记：`⟦cloze⟧内容⟦/cloze⟧`。带提示的格式为 `⟦cloze:URL 编码后的提示⟧内容⟦/cloze⟧`。编辑器菜单会自动生成这种格式，实时预览和阅读模式均会渲染。
+
 然后在预览模式下，点击填空切换显隐。点击侧边 ribbon icon 小鱼，可以切换当页所有填空的显隐。注意新开阅读页面的默认显隐也会受此小鱼的状态影响。
 
 <p>
