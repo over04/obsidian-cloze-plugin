@@ -1,4 +1,4 @@
-import { App, Plugin, Menu, Editor, MarkdownView, Notice } from 'obsidian';
+import { Plugin, Menu, Editor, MarkdownView, Notice } from 'obsidian';
 import lang from './lang';
 import DEFAULT_SETTINGS, { ClozePluginSettings, HINT_STRATEGY } from './settings/settingData';
 import SettingTab from './settings/settingTab';
@@ -14,12 +14,7 @@ export default class ClozePlugin extends Plugin {
 
 	isPreviewHide = true;
 
-	constructor(app: App, manifest: any) {
-		super(app, manifest);
-	}
-
 	async onload() {
-		console.log('load cloze plugin');
 		await this.loadSettings();
 		this.registerEditorExtension(clozeEditorExtension);
 		this.addSettingTab(new SettingTab(this.app, this));
@@ -32,7 +27,7 @@ export default class ClozePlugin extends Plugin {
 	}
 
 	private initRibbon() {
-		this.addRibbonIcon('fish', lang.toggle_cloze, (evt: MouseEvent) => {
+		this.addRibbonIcon('fish', lang.toggle_cloze, () => {
 			if(this.checkTags()) {
 				this.togglePageAllHide();
 			}
@@ -51,7 +46,7 @@ export default class ClozePlugin extends Plugin {
 						menu.addItem((item) => {
 							item
 								.setTitle(lang.add_cloze)
-								.onClick((e) => {
+								.onClick(() => {
 									this.addCloze(editor);
 								});
 						});
@@ -60,7 +55,7 @@ export default class ClozePlugin extends Plugin {
 						menu.addItem((item) => {
 							item
 								.setTitle(lang.add_cloze_with_hint)
-								.onClick((e) => {
+								.onClick(() => {
 									this.addCloze(editor, true);
 								});
 						});
@@ -69,7 +64,7 @@ export default class ClozePlugin extends Plugin {
 						menu.addItem((item) => {
 							item
 								.setTitle(lang.remove_cloze)
-								.onClick((e) => {
+								.onClick(() => {
 									this.removeCloze(editor);
 								});
 						});
@@ -85,7 +80,7 @@ export default class ClozePlugin extends Plugin {
 			id: "add-cloze",
 			name: lang.add_cloze,
 			icon: "fish",
-			editorCallback: (editor, ctx) => {
+			editorCallback: (editor) => {
 				const selection = editor.getSelection();
 				if (selection && this.checkTags()) {
 					this.addCloze(editor);
@@ -97,7 +92,7 @@ export default class ClozePlugin extends Plugin {
 			id: "add-cloze-with-hint",
 			name: lang.add_cloze_with_hint,
 			icon: "fish-symbol",
-			editorCallback: (editor, ctx) => {
+			editorCallback: (editor) => {
 				const selection = editor.getSelection();
 				if (selection && this.checkTags()) {
 					this.addCloze(editor, true);
@@ -109,7 +104,7 @@ export default class ClozePlugin extends Plugin {
 			id: "remove-cloze",
 			name: lang.remove_cloze,
 			icon: "fish-off",
-			editorCallback: (editor, ctx) => {
+			editorCallback: (editor) => {
 				const selection = editor.getSelection();
 				if (selection && this.checkTags()) {
 					this.removeCloze(editor);
@@ -172,12 +167,12 @@ export default class ClozePlugin extends Plugin {
 	}
 
 	private initClozeMouseOverReveal($cloze: HTMLElement) {
-		this.registerDomEvent($cloze, 'mouseenter', (event) => {
+		this.registerDomEvent($cloze, 'mouseenter', () => {
 			if (this.isPreviewMode()) {
 				this.setClozeOnHover($cloze, true);
 			}
 		});
-		this.registerDomEvent($cloze, 'mouseleave', (event) => {
+		this.registerDomEvent($cloze, 'mouseleave', () => {
 			if (this.isPreviewMode()) {
 				this.setClozeOnHover($cloze, false);
 			}
@@ -203,13 +198,13 @@ export default class ClozePlugin extends Plugin {
 		const handler = (event: MouseEvent) => {
 			this.toggleHide(utils.getClozeEl(event.target as HTMLElement));
 		}
-		this.app.workspace.on('window-open', (a, win)=>{
+		this.app.workspace.on('window-open', (_workspaceWindow, win)=>{
 			if(win !== null) {
 				// remove it as event listener will be preserved in new window
 				win.document.addEventListener("click", handler);
 			}
 		});
-		this.app.workspace.on('window-close', (a, win)=>{
+		this.app.workspace.on('window-close', (_workspaceWindow, win)=>{
 			if(win !== null) {
 				// remove it as event listener will be preserved in new window
 				win.document.removeEventListener("click", handler);

@@ -4,9 +4,6 @@ const utils = {
 	getClozeEl: (target: HTMLElement) : HTMLElement | null => {
 		return target.closest('.' + CLASSES.cloze);
 	},
-	getClozeContentEl: (target: HTMLElement) : HTMLElement | null => {
-		return target.querySelector('.' + CLASSES.clozeContent);
-	},
 	getClozeHintEl: (target: HTMLElement) : HTMLElement | null => {
 		return target.querySelector('.' + CLASSES.hint);
 	},

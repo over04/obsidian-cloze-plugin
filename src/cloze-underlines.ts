@@ -7,6 +7,7 @@ const textCanvases = new WeakMap<Document, CanvasRenderingContext2D | null>();
 interface UnderlineRow {
 	left: number;
 	right: number;
+	top: number;
 	baseline: number;
 	underline: number;
 }
@@ -59,9 +60,10 @@ export function measureUnderlineRows(fragments: readonly HTMLElement[]): Underli
 		if (row) {
 			row.left = Math.min(row.left, rect.left);
 			row.right = Math.max(row.right, rect.right);
+			row.top = Math.min(row.top, rect.top);
 			row.underline = Math.max(row.underline, bottom);
 		} else {
-			rows.push({ left: rect.left, right: rect.right, baseline, underline: bottom });
+			rows.push({ left: rect.left, right: rect.right, top: rect.top, baseline, underline: bottom });
 		}
 	}
 
@@ -185,12 +187,13 @@ export class ReadingClozeUnderlines extends MarkdownRenderChild {
 		}));
 		for (const { layer, origin, rows } of measurements) {
 			layer.replaceChildren(...rows.map(row => {
-				const underline = owner.createElement('span');
-				underline.className = 'cloze-underline-row';
-				underline.style.left = `${row.left - origin.left}px`;
-				underline.style.top = `${row.underline - origin.top}px`;
-				underline.style.width = `${row.right - row.left}px`;
-				return underline;
+				const hitArea = owner.createElement('span');
+				hitArea.className = 'cloze-hit-area';
+				hitArea.style.left = `${row.left - origin.left}px`;
+				hitArea.style.top = `${row.top - origin.top}px`;
+				hitArea.style.width = `${row.right - row.left}px`;
+				hitArea.style.height = `${row.underline - row.top}px`;
+				return hitArea;
 			}));
 			layer.parentElement?.classList.toggle('cloze-measured-underline', rows.length > 0);
 		}

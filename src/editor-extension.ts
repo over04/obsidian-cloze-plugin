@@ -236,12 +236,11 @@ class ClozeEditorView {
 	decorations: DecorationSet = Decoration.none;
 	atomicRanges: DecorationSet = Decoration.none;
 
-	constructor(private view: EditorView) {
+	constructor(view: EditorView) {
 		this.rebuild(view);
 	}
 
 	update(update: ViewUpdate) {
-		this.view = update.view;
 		if (update.docChanged || update.viewportChanged || update.selectionSet) {
 			this.rebuild(update.view);
 		}

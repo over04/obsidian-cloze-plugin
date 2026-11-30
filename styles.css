@@ -1,13 +1,5 @@
-/*
-
-This CSS file will be included with your plugin, and
-available in the app when your plugin is enabled.
-
-If your plugin does not need CSS, delete this file.
-
-*/
-
 body {
+	--cloze-underline-gap: 1px;
 	--cloze-underline-width: 1px;
 	--cloze-underline-style: solid;
 	/*noinspection CssUnresolvedCustomProperty*/
@@ -96,6 +88,7 @@ u.cloze.cloze-hide{
 
 .cloze.cloze-measured-underline {
 	border-bottom: none !important;
+	isolation: isolate;
 }
 
 .cloze-underline-layer,
@@ -111,8 +104,26 @@ u.cloze.cloze-hide{
 }
 
 .cloze-underline-row {
-	margin-top: 1px;
-	border-top: var(--cloze-underline-width) var(--cloze-underline-style) var(--cloze-underline-color);
+	margin-top: var(--cloze-underline-gap);
+}
+
+.cloze-underline-row,
+.cloze-hit-area {
+	border-bottom: var(--cloze-underline-width) var(--cloze-underline-style) var(--cloze-underline-color);
+}
+
+.cloze-hit-area {
+	position: absolute;
+	box-sizing: content-box;
+	padding-bottom: var(--cloze-underline-gap);
+	/* Keep the hit area below clickable content such as links. */
+	z-index: -1;
+	pointer-events: auto;
+	cursor: pointer;
+}
+
+.markdown-source-view .cloze-hit-area {
+	pointer-events: none;
 }
 
 .cloze-fixed-width .cloze-hide > .cloze-underline-layer {

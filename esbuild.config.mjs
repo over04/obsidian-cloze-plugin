@@ -19,7 +19,6 @@ const context = await esbuild.context({
 	bundle: true,
 	external: [
 		"obsidian",
-		"jsdom",  // Add this line to specify jsdom as external
 		"electron",
 		"@codemirror/autocomplete",
 		"@codemirror/collab",
@@ -37,6 +36,7 @@ const context = await esbuild.context({
 	target: "es2018",
 	logLevel: "info",
 	sourcemap: prod ? false : "inline",
+	minify: prod,
 	treeShaking: true,
 	outfile: "main.js",
 });
