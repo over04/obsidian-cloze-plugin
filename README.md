@@ -28,6 +28,8 @@ Select any text and right-click to open the Editor Menu.
 
 <img src="https://raw.githubusercontent.com/dearvikki/obsidian-cloze-plugin/main/assets/editor-menu.png" width="400" />
 
+Custom clozes are stored as plain-text markers: `⟦cloze⟧content⟦/cloze⟧`. A custom hint uses `⟦cloze:URL-encoded-hint⟧content⟦/cloze⟧`. The editor menu creates this format, which is rendered in Live Preview and Reading view.
+
 Afterwards in the reading mode, you can toggle the visibility of a cloze area by just clicking it. If you want to toggle the visibility of all clozes, click on the ribbon icon --- the small fish.
 
 <p>

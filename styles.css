@@ -19,7 +19,8 @@ body {
 	--cloze-hint-font-size: var(--font-ui-smaller);
 }
 
-.cloze-span,
+.cloze-custom,
+.cloze-auto-span,
 .cloze:not(u){
 	border-bottom: var(--cloze-underline-width) var(--cloze-underline-style) var(--cloze-underline-color) !important;
 	position: relative;
@@ -31,7 +32,8 @@ u.cloze.cloze-hide{
 	position: relative;
 }
 
-.cloze-span,
+.cloze-custom,
+.cloze-auto-span,
 .cloze.cloze-hide{
 	cursor: pointer;
 }
@@ -79,4 +81,22 @@ u.cloze.cloze-hide{
 
 .modal-hint-setting input{
 	width: 100%;
+}
+
+
+/* Live Preview clozes remain visible and editable. */
+.cm-cloze-content {
+	cursor: text !important;
+	/* Use text decoration rather than border-box borders: border-bottom also
+	   draws under indentation and can create stray horizontal rules on Enter. */
+	border-bottom: none !important;
+	text-decoration-line: underline;
+	text-decoration-style: var(--cloze-underline-style);
+	text-decoration-color: var(--cloze-underline-color);
+	text-decoration-thickness: var(--cloze-underline-width);
+}
+
+.cm-cloze-cursor-inside {
+	background-color: var(--background-modifier-hover);
+	border-radius: 2px;
 }

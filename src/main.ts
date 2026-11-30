@@ -5,12 +5,12 @@ import SettingTab from './settings/settingTab';
 import HintModal from './components/modal-hint';
 import utils from './utils';
 import { ATTRS, CLASSES } from './const';
+import clozeEditorExtension from './editor-extension';
 import langs from './lang/en';
 
 export default class ClozePlugin extends Plugin {
 	settings: ClozePluginSettings;
 
-	isSourceHide = false;
 	isPreviewHide = true;
 
 	constructor(app: App, manifest: any) {
@@ -20,6 +20,7 @@ export default class ClozePlugin extends Plugin {
 	async onload() {
 		console.log('load cloze plugin');
 		await this.loadSettings();
+		this.registerEditorExtension(clozeEditorExtension);
 		this.addSettingTab(new SettingTab(this.app, this));
 		this.initRibbon();
 		this.initEditorMenu();
@@ -139,6 +140,9 @@ export default class ClozePlugin extends Plugin {
 				}
 			}
 			
+			// Convert plain-text cloze markers after Markdown/Math rendering.
+			this.transformCustomClozes(element);
+
 			// bracketed texts need to be surrounded with span
 			if (this.settings.includeBracketed) {
 				this.transformBracketedText(element);
@@ -230,7 +234,7 @@ export default class ClozePlugin extends Plugin {
 	}
 
 	private isAllHide(): boolean {
-		return this.isPreviewMode() ? this.isPreviewHide : this.isSourceHide;
+		return this.isPreviewMode() ? this.isPreviewHide : false;
 	}
 
 	// Extract and verify tags - works in both preview and edit mode
@@ -268,7 +272,7 @@ export default class ClozePlugin extends Plugin {
 	}
 
 	clozeSelector = () => {
-		const selectors = ['.cloze-span'];
+		const selectors = ['.cloze-custom', '.cloze-auto-span'];
 		if (this.settings.includeHighlighted) {
 			selectors.push('mark');
 			selectors.push('.cm-highlight');
@@ -287,25 +291,104 @@ export default class ClozePlugin extends Plugin {
 		return selectors.join(', ');
 	}
 
+	transformCustomClozes = (element: HTMLElement) => {
+		const openPattern = /⟦cloze(?::([^⟧]*))?⟧/;
+		const closeToken = '⟦/cloze⟧';
+		const blockSelector = 'p, h1, h2, h3, h4, h5, h6, li, td, th, blockquote, pre, div';
+		const getBlock = (node: Text): Element | HTMLElement => {
+			let parent = node.parentElement;
+			while (parent && parent !== element && !parent.matches(blockSelector)) {
+				parent = parent.parentElement;
+			}
+			return parent || element;
+		};
+
+		// Process one pair at a time so DOM ranges remain valid.
+		for (let attempt = 0; attempt < 100; attempt++) {
+			const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
+				acceptNode: (node) => {
+					const parent = (node as Text).parentElement;
+					if (!parent || parent.closest('code, pre, script, style, .cloze')) {
+						return NodeFilter.FILTER_REJECT;
+					}
+					return NodeFilter.FILTER_ACCEPT;
+				}
+			});
+			const textNodes: Text[] = [];
+			while (walker.nextNode()) textNodes.push(walker.currentNode as Text);
+
+			let start: { node: Text; index: number; token: string; hint?: string } | null = null;
+			let end: { node: Text; index: number } | null = null;
+			for (const node of textNodes) {
+				const value = node.nodeValue || '';
+				if (!start) {
+					const match = openPattern.exec(value);
+					if (match) start = { node, index: match.index, token: match[0], hint: match[1] };
+				}
+				if (start) {
+					const searchFrom = node === start.node ? start.index + start.token.length : 0;
+					const closeIndex = value.indexOf(closeToken, searchFrom);
+					if (closeIndex >= 0) {
+						end = { node, index: closeIndex };
+						break;
+					}
+				}
+			}
+			if (!start || !end) return;
+			if (getBlock(start.node) !== getBlock(end.node)) return;
+
+			const sameTextNode = start.node === end.node;
+			const range = document.createRange();
+			range.setStart(start.node, start.index + start.token.length);
+			range.setEnd(end.node, end.index);
+			if (range.collapsed) return;
+
+			const fragment = range.extractContents();
+			const cloze = document.createElement('span');
+			cloze.className = 'cloze-custom';
+			if (start.hint !== undefined) {
+				try {
+					cloze.setAttribute(ATTRS.hint, decodeURIComponent(start.hint));
+				} catch (_) {
+					cloze.setAttribute(ATTRS.hint, start.hint);
+				}
+			}
+			cloze.appendChild(fragment);
+			range.insertNode(cloze);
+
+			// Extracting the content leaves the delimiter text outside the new span.
+			start.node.nodeValue = (start.node.nodeValue || '').replace(start.token, '');
+			const closeNode = sameTextNode ? cloze.nextSibling : end.node;
+			if (closeNode && closeNode.nodeType === Node.TEXT_NODE) {
+				closeNode.nodeValue = (closeNode.nodeValue || '').replace(closeToken, '');
+			}
+		}
+	}
+
 	transformBracketedText = (element: HTMLElement) => {
 		const items = element.querySelectorAll("p, h1, h2, h3, h4, h5, li, td, th, code");
 		items.forEach((item: HTMLElement) => {
-			item.innerHTML = item.innerHTML.replace(/\[(.*?)\]/g, '<span class="cloze-span">$1</span>');
+			item.innerHTML = item.innerHTML.replace(/\[(.*?)\]/g, '<span class="cloze-auto-span">$1</span>');
 		})
 	}
 
 	transformCurlyBracketedText = (element: HTMLElement) => {
 		const items = element.querySelectorAll("p, h1, h2, h3, h4, h5, li, td, th, code");
 		items.forEach((item: HTMLElement) => {
-			item.innerHTML = item.innerHTML.replace(/\{(.*?)\}/g, '<span class="cloze-span">$1</span>');
+			item.innerHTML = item.innerHTML.replace(/\{(.*?)\}/g, '<span class="cloze-auto-span">$1</span>');
 		})
 	}
 	
 	renderCloze = ($cloze: HTMLElement) => {
 		$cloze.classList.add(CLASSES.cloze);
-		$cloze.innerHTML = `<span class="cloze-hint"></span>`
-		+ `<span class="cloze-content">${$cloze.innerHTML}</span>`;
-		
+		const hint = document.createElement('span');
+		hint.className = CLASSES.hint;
+		const content = document.createElement('span');
+		content.className = CLASSES.clozeContent;
+		while ($cloze.firstChild) {
+			content.appendChild($cloze.firstChild);
+		}
+		$cloze.append(hint, content);
 		this.initHint($cloze);
 	}
 
@@ -386,37 +469,32 @@ export default class ClozePlugin extends Plugin {
 	}
 
 	togglePageAllHide() {
-		const mostRecentLeaf = this.app.workspace.getMostRecentLeaf() as unknown as {containerEl: HTMLElement};
+		const mostRecentLeaf = this.app.workspace.getMostRecentLeaf() as unknown as {containerEl: HTMLElement; view: MarkdownView};
 		if (!mostRecentLeaf) return;
 		const leafContainer = mostRecentLeaf.containerEl as HTMLElement;
-		if(!leafContainer) return;
-		if(this.isPreviewMode()) {
+		if (!leafContainer) return;
+
+		if (this.isPreviewMode()) {
 			const nodeContainers = leafContainer.querySelectorAll<HTMLElement>('.markdown-preview-view');
 			nodeContainers.forEach((nodeContainer) => {
 				this.toggleAllHide(nodeContainer, !this.isPreviewHide);
-			})
+			});
 			this.isPreviewHide = !this.isPreviewHide;
-		} else {
-			const nodeContainers = leafContainer.querySelectorAll<HTMLElement>('.markdown-source-view');
-			nodeContainers.forEach((nodeContainer) => {
-				this.toggleAllHide(nodeContainer, !this.isSourceHide);
-			})
-			this.isSourceHide = !this.isSourceHide;
 		}
+		// In editing modes Clozes are always visible; the toggle command is intentionally a no-op.
 	}
 
 	addCloze = (editor: Editor, needHint?: boolean) => {
 		const currentStr = editor.getSelection();
-		const content = currentStr
-			.replace(/<span class="cloze-span">(.*?)<\/span>/g, "$1");
+		const content = currentStr.replace(/⟦cloze(?::[^⟧]*)?⟧([\s\S]*?)⟦\/cloze⟧/g, "$1");
 		if (needHint) {
 			new HintModal(this.app, content, (hint) => {
-				const newStr = `<span class="cloze-span" data-cloze-hint="${hint}">` + content + '</span>';
+				const newStr = `⟦cloze:${encodeURIComponent(hint)}⟧${content}⟦/cloze⟧`;
 				editor.replaceSelection(newStr);
 				editor.blur();
 			}).open();
 		} else {
-			const newStr = '<span class="cloze-span">' + content + '</span>';
+			const newStr = `⟦cloze⟧${content}⟦/cloze⟧`;
 			editor.replaceSelection(newStr);
 			editor.blur();
 		}
@@ -424,8 +502,7 @@ export default class ClozePlugin extends Plugin {
 
 	removeCloze = (editor: Editor) => {
 		const currentStr = editor.getSelection();
-		const newStr = currentStr
-			.replace(/<span.*?class="cloze-span".*?>(.*?)<\/span>/g, "$1");
+		const newStr = currentStr.replace(/⟦cloze(?::[^⟧]*)?⟧([\s\S]*?)⟦\/cloze⟧/g, "$1");
 		editor.replaceSelection(newStr);
 	};
 
