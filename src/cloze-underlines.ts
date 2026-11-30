@@ -103,6 +103,11 @@ export function measureUnderlineRows(fragments: readonly HTMLElement[]): Underli
 			measureMath(element);
 			return;
 		}
+		if (element.matches('.cloze-math-content')) {
+			const rect = element.getBoundingClientRect();
+			addRun(rect, rect.bottom, mathInkBottom(element, rect));
+			return;
+		}
 		if (element.matches('[aria-hidden="true"], .cloze-hint, .cm-widgetBuffer')) return;
 		if (element.matches('img')) {
 			const rect = element.getBoundingClientRect();

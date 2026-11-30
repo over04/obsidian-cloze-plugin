@@ -1,4 +1,5 @@
-import { EditorState, Prec } from '@codemirror/state';
+import { EditorState, Prec, StateEffect } from '@codemirror/state';
+import { finishRenderMath, renderMath } from 'obsidian';
 import {
 	Decoration,
 	DecorationSet,
@@ -10,8 +11,10 @@ import {
 	layer,
 } from '@codemirror/view';
 import { measureUnderlineRows } from './cloze-underlines';
+import { markMathAnswers, prepareMathClozes, renderCleanMath } from './math-clozes';
 
 const CLOSE_TOKEN = '⟦/cloze⟧';
+const editorViews = new WeakMap<EditorState, EditorView>();
 
 interface ClozeRange {
 	from: number;
@@ -64,6 +67,8 @@ function parseClozes(doc: string): ClozeRange[] {
 // while keeping the hidden markers intact.
 const protectClozeMarkers = EditorState.changeFilter.of((transaction) => {
 	if (!transaction.docChanged) return true;
+	const view = editorViews.get(transaction.startState);
+	if (!view || !isLivePreview(view)) return true;
 
 	const originalDoc = transaction.startState.doc.toString();
 	const markers = parseMarkerRanges(originalDoc);
@@ -100,6 +105,7 @@ function nextCodePointPosition(doc: string, position: number): number {
 // At the visible end of a Cloze, Backspace should remove its last content
 // character, not the hidden closing marker.
 function handleClozeBackspace(view: EditorView): boolean {
+	if (!isLivePreview(view)) return false;
 	const state = view.state;
 	const doc = state.doc.toString();
 	const selection = state.selection.main;
@@ -125,6 +131,7 @@ function handleClozeBackspace(view: EditorView): boolean {
 // At the visible start of a Cloze, Delete should remove its first content
 // character, not the hidden opening marker.
 function handleClozeDelete(view: EditorView): boolean {
+	if (!isLivePreview(view)) return false;
 	const state = view.state;
 	const doc = state.doc.toString();
 	const selection = state.selection.main;
@@ -203,10 +210,14 @@ function copyClozeSelection(event: ClipboardEvent, view: EditorView): boolean {
 	return true;
 }
 
+const refreshClozeView = StateEffect.define<null>();
+const mathWidgetSelector = '.math[contenteditable="false"]';
+
 const clozeUnderlineLayer = layer({
 	above: true,
 	class: 'cm-cloze-underlines',
-	update: () => false,
+	update: update => update.transactions.some(transaction =>
+		transaction.effects.some(effect => effect.is(refreshClozeView))),
 	markers(view) {
 		const layer = view.scrollDOM.querySelector(':scope > .cm-cloze-underlines');
 		if (!layer || !isLivePreview(view)) return [];
@@ -219,8 +230,10 @@ const clozeUnderlineLayer = layer({
 			else groups.set(line, [fragment]);
 		}
 
+		const mathAnswers = view.contentDOM.querySelectorAll<HTMLElement>(`${mathWidgetSelector} .cloze-math-content`);
+		const fragments = [...groups.values(), ...Array.from(mathAnswers, answer => [answer])];
 		const origin = layer.getBoundingClientRect();
-		return Array.from(groups.values()).flatMap(fragments =>
+		return fragments.flatMap(fragments =>
 			measureUnderlineRows(fragments).map(row => new RectangleMarker(
 				'cloze-underline-row',
 				(row.left - origin.left) / view.scaleX,
@@ -235,28 +248,114 @@ const clozeUnderlineLayer = layer({
 class ClozeEditorView {
 	decorations: DecorationSet = Decoration.none;
 	atomicRanges: DecorationSet = Decoration.none;
+	private readonly domObserver: MutationObserver;
+	private readonly plainMath = new WeakSet<Element>();
+	private readonly renderedMath = new WeakMap<Element, { original: Element; tex: string }>();
+	private modeContainer: Element | null = null;
+	private livePreview = false;
+	private destroyed = false;
 
-	constructor(view: EditorView) {
+	constructor(private readonly view: EditorView) {
+		editorViews.set(view.state, view);
 		this.rebuild(view);
+		this.domObserver = new MutationObserver(records => {
+			if (this.livePreview !== isLivePreview(view)) {
+				view.dispatch({ effects: refreshClozeView.of(null) });
+			}
+			if (records.some(({ target }) => (target as Element).matches?.(mathWidgetSelector))) {
+				this.docViewUpdate(view);
+			}
+		});
+		this.observeEditor();
 	}
 
 	update(update: ViewUpdate) {
-		if (update.docChanged || update.viewportChanged || update.selectionSet) {
+		editorViews.set(update.state, update.view);
+		if (update.docChanged || update.viewportChanged || update.selectionSet ||
+			this.livePreview !== isLivePreview(update.view)) {
 			this.rebuild(update.view);
 		}
 	}
 
+	private observeEditor() {
+		const container = this.view.dom.closest('.markdown-source-view');
+		if (this.modeContainer === container && container) return;
+		this.domObserver.disconnect();
+		this.domObserver.observe(this.view.contentDOM, { childList: true, subtree: true });
+		if (container) this.domObserver.observe(container, { attributes: true, attributeFilter: ['class'] });
+		this.modeContainer = container;
+	}
+
+	docViewUpdate(view: EditorView) {
+		this.observeEditor();
+		if (!isLivePreview(view) || !view.state.doc.toString().includes('⟦')) return;
+		let changed = false;
+		for (const widget of Array.from(view.contentDOM.querySelectorAll<HTMLElement>(mathWidgetSelector))) {
+			const current = widget.querySelector('mjx-container');
+			const parent = widget.parentElement;
+			if (!current || !parent || this.plainMath.has(current)) continue;
+
+			// The widget occupies the original TeX range even after its DOM is typeset.
+			const index = Array.from(parent.childNodes).indexOf(widget);
+			const from = view.posAtDOM(parent, index);
+			const to = view.posAtDOM(parent, index + 1);
+			const source = view.state.sliceDoc(from, to).trim();
+			if (!source.includes('⟦')) {
+				this.plainMath.add(current);
+				continue;
+			}
+			const delimiter = source.startsWith('$$') ? '$$' : '$';
+			if (!source.startsWith(delimiter) || !source.endsWith(delimiter)) continue;
+			const before = view.state.sliceDoc(view.state.doc.lineAt(from).from, from);
+			const after = view.state.sliceDoc(to, view.state.doc.lineAt(to).to);
+			const prepared = prepareMathClozes(source.slice(delimiter.length, -delimiter.length), before, after);
+			const previous = this.renderedMath.get(current);
+			if (!prepared || previous?.tex === prepared.tex) {
+				if (!prepared && previous) {
+					current.replaceWith(previous.original);
+					changed = true;
+				}
+				continue;
+			}
+
+			let math = renderMath(prepared.tex, delimiter === '$$');
+			if (!markMathAnswers(math, prepared, false)) {
+				math = renderCleanMath(widget, prepared);
+				math.querySelector('mjx-math, svg')?.classList.add('cloze-math-content');
+			}
+			this.renderedMath.set(math, { original: previous?.original ?? current, tex: prepared.tex });
+			current.replaceWith(math);
+			changed = true;
+		}
+		if (changed) {
+			void finishRenderMath().then(() => {
+				if (!this.destroyed) view.dispatch({ effects: refreshClozeView.of(null) });
+			});
+		}
+	}
+
+	destroy() {
+		this.destroyed = true;
+		this.domObserver.disconnect();
+		for (const math of Array.from(this.view.contentDOM.querySelectorAll(`${mathWidgetSelector} mjx-container`))) {
+			const original = this.renderedMath.get(math)?.original;
+			if (original) math.replaceWith(original);
+		}
+	}
+
 	private rebuild(view: EditorView) {
+		this.livePreview = isLivePreview(view);
+		if (!this.livePreview) {
+			this.decorations = Decoration.none;
+			this.atomicRanges = Decoration.none;
+			return;
+		}
+
 		const doc = view.state.doc.toString();
 		const markerDecorations = parseMarkerRanges(doc).map(marker =>
 			Decoration.replace({}).range(marker.from, marker.to)
 		);
 		this.atomicRanges = Decoration.set(markerDecorations, true);
-
-		if (!isLivePreview(view)) {
-			this.decorations = Decoration.none;
-			return;
-		}
 
 		const decorations: any[] = [];
 		const selections = view.state.selection.ranges;
@@ -318,7 +417,7 @@ const clozeEditorExtension = [
 	ViewPlugin.fromClass(ClozeEditorView, {
 		decorations: value => value.decorations,
 		provide: plugin => EditorView.atomicRanges.of(
-			view => view.plugin(plugin)?.atomicRanges ?? Decoration.none
+			view => isLivePreview(view) ? view.plugin(plugin)?.atomicRanges ?? Decoration.none : Decoration.none
 		),
 	}),
 ];

@@ -36,6 +36,10 @@ u.cloze.cloze-hide{
 }
 
 /* embedded segments */
+.cloze-hide > .cloze-content {
+	opacity: 0 !important;
+}
+
 .cloze-hide .cloze-content,
 .cloze-hide mark,
 .cloze-hide u,
@@ -69,6 +73,10 @@ u.cloze.cloze-hide{
 
 .cloze-hide .cloze-hint {
 	display: block;
+}
+
+.math .cloze-hint {
+	line-height: normal;
 }
 
 .modal-hint-setting input{

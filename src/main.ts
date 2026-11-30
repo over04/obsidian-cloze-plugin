@@ -1,4 +1,4 @@
-import { Plugin, Menu, Editor, MarkdownView, Notice } from 'obsidian';
+import { Plugin, Menu, Editor, MarkdownView, Notice, finishRenderMath, loadMathJax, renderMath } from 'obsidian';
 import lang from './lang';
 import DEFAULT_SETTINGS, { ClozePluginSettings, HINT_STRATEGY } from './settings/settingData';
 import SettingTab from './settings/settingTab';
@@ -7,6 +7,7 @@ import utils from './utils';
 import { ATTRS, CLASSES } from './const';
 import clozeEditorExtension from './editor-extension';
 import { ReadingClozeUnderlines } from './cloze-underlines';
+import { markMathAnswers, prepareMathClozes, PreparedMath, renderCleanMath } from './math-clozes';
 import langs from './lang/en';
 
 export default class ClozePlugin extends Plugin {
@@ -124,11 +125,32 @@ export default class ClozePlugin extends Plugin {
 	}
 
 	private initMarkdownPostProcessor() {
-		this.registerMarkdownPostProcessor((element, context) => {
-			if (!this.checkTags()) { return; }
+		const preparedMath = new WeakMap<HTMLElement, PreparedMath>();
+		this.registerMarkdownPostProcessor(element => {
+			if (!this.checkTags()) return;
+			for (const math of Array.from(element.querySelectorAll<HTMLElement>('.math:not(.is-loaded)'))) {
+				const previous = math.previousSibling;
+				const next = math.nextSibling;
+				const before = previous?.nodeType === Node.TEXT_NODE ? previous.nodeValue ?? '' : '';
+				const after = next?.nodeType === Node.TEXT_NODE ? next.nodeValue ?? '' : '';
+				const prepared = prepareMathClozes(math.textContent ?? '', before, after);
+				if (!prepared) continue;
+				preparedMath.set(math, prepared);
+				if (previous && before !== prepared.before) previous.nodeValue = prepared.before;
+				if (next && after !== prepared.after) next.nodeValue = prepared.after;
+				// Render these formulas ourselves so an asynchronous native render
+				// can't display the source markers or the temporary TeX.
+				math.classList.replace('math', 'cloze-math-pending');
+				math.textContent = '';
+			}
+		}, -1);
+
+		this.registerMarkdownPostProcessor(async (element, context) => {
+			const pendingMath = Array.from(element.querySelectorAll<HTMLElement>('.cloze-math-pending'));
+			if (!this.checkTags() && !pendingMath.length) return;
+			const containerEl = (context as typeof context & { containerEl?: HTMLElement }).containerEl;
 
 			if (this.settings.fixedClozeWidth) {
-				const containerEl = (context as any).containerEl as HTMLElement;
 				if (containerEl) {
 					containerEl.classList.add(CLASSES.fixedWidth);
 				} else {
@@ -136,7 +158,25 @@ export default class ClozePlugin extends Plugin {
 				}
 			}
 			
-			// Convert plain-text cloze markers after Markdown/Math rendering.
+			if (pendingMath.length) {
+				await loadMathJax();
+				for (const math of pendingMath) {
+					const prepared = preparedMath.get(math);
+					if (!prepared) continue;
+					preparedMath.delete(math);
+					let rendered = renderMath(prepared.tex, math.classList.contains('math-block'));
+					if (!markMathAnswers(rendered, prepared, true)) {
+						// A selection can cut across TeX groups. Keep the original expression usable.
+						rendered = renderCleanMath(math, prepared);
+						math.classList.add('cloze-custom');
+					}
+					math.replaceChildren(rendered);
+					math.classList.replace('cloze-math-pending', 'math');
+					math.classList.add('is-loaded');
+				}
+			}
+
+			// Convert markers that surround ordinary Markdown or a whole formula.
 			this.transformCustomClozes(element);
 
 			// bracketed texts need to be surrounded with span
@@ -157,12 +197,16 @@ export default class ClozePlugin extends Plugin {
 					}
 				});
 			
-			this.toggleAllHide(element, this.isAllHide());
+			const host = containerEl ?? element;
+			const inEditor = host.closest('.markdown-source-view');
+			const inReadingView = host.closest('.markdown-preview-view, .markdown-preview-section');
+			this.toggleAllHide(element, !inEditor && Boolean(inReadingView || this.isPreviewMode()) && this.isPreviewHide);
 
 			const measuredClozes = Array.from(element.querySelectorAll<HTMLElement>(
 				'.cloze-custom.cloze, .cloze:has(.math, mjx-container)',
 			));
 			if (measuredClozes.length) context.addChild(new ReadingClozeUnderlines(element, measuredClozes));
+			if (pendingMath.length) await finishRenderMath();
 		})
 	}
 
@@ -232,10 +276,6 @@ export default class ClozePlugin extends Plugin {
 		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
 		if (view == null) return true; // Under canvas mode
 		return view.getMode() === 'preview';
-	}
-
-	private isAllHide(): boolean {
-		return this.isPreviewMode() ? this.isPreviewHide : false;
 	}
 
 	// Extract and verify tags - works in both preview and edit mode
@@ -382,14 +422,16 @@ export default class ClozePlugin extends Plugin {
 	
 	renderCloze = ($cloze: HTMLElement) => {
 		$cloze.classList.add(CLASSES.cloze);
-		const hint = document.createElement('span');
+		const owner = $cloze.ownerDocument;
+		const hint = owner.createElement('span');
 		hint.className = CLASSES.hint;
-		const content = document.createElement('span');
-		content.className = CLASSES.clozeContent;
-		while ($cloze.firstChild) {
-			content.appendChild($cloze.firstChild);
+		if (!$cloze.querySelector(':scope > .cloze-math-content')) {
+			const content = owner.createElement('span');
+			content.className = CLASSES.clozeContent;
+			content.append(...Array.from($cloze.childNodes));
+			$cloze.appendChild(content);
 		}
-		$cloze.append(hint, content);
+		$cloze.prepend(hint);
 		this.initHint($cloze);
 	}
 
