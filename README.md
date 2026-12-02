@@ -10,6 +10,8 @@ Update: FYI, I just found that there is a fantastic plugin called [Spaced Repeti
 
 ## Use
 
+When [Mermaid Tools](https://github.com/over04/obsidian-mermaid-tools) is also enabled, diagram clozes follow the global Cloze toggle and the note’s required tag setting.
+
 ### Basic
 
 #### Auto Convert

@@ -1,4 +1,4 @@
-import { Plugin, Menu, Editor, MarkdownView, Notice, finishRenderMath, loadMathJax, renderMath } from 'obsidian';
+import { Plugin, Menu, Editor, MarkdownView, Notice, finishRenderMath, loadMathJax, renderMath, TFile, getAllTags } from 'obsidian';
 import lang from './lang';
 import DEFAULT_SETTINGS, { ClozePluginSettings, HINT_STRATEGY } from './settings/settingData';
 import SettingTab from './settings/settingTab';
@@ -11,11 +11,18 @@ import { markMathAnswers, PreparedMath, renderCleanMath, setClozeHint } from './
 import { prepareReadingClozes } from './reading-clozes';
 import { wrapClozeLines } from './cloze-markers';
 import langs from './lang/en';
+import { VisibilityBridge } from './visibility-bridge';
 
 export default class ClozePlugin extends Plugin {
 	settings: ClozePluginSettings;
 
 	isPreviewHide = true;
+
+	private readonly visibility = new VisibilityBridge(sourcePath => {
+		const file = this.app.vault.getAbstractFileByPath(sourcePath);
+		const enabled = this.fileHasSelectorTag(file instanceof TFile ? file : null);
+		return { enabled, hidden: enabled && this.isPreviewHide };
+	});
 
 	async onload() {
 		await this.loadSettings();
@@ -27,6 +34,7 @@ export default class ClozePlugin extends Plugin {
 		this.initMarkdownPostProcessor();
 		this.initPageClickEvent();
 		this.initNewWindowPageClickEvent();
+		this.initVisibilityBridge();
 	}
 
 	private initRibbon() {
@@ -252,6 +260,35 @@ export default class ClozePlugin extends Plugin {
 		});
 	}
 
+	private initVisibilityBridge() {
+		this.visibility.attach(document);
+		let active = true;
+		const attachExisting = () => {
+			if (!active) return;
+			for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
+				this.visibility.attach(leaf.view.containerEl.ownerDocument);
+			}
+		};
+		attachExisting();
+		this.app.workspace.onLayoutReady(attachExisting);
+		this.registerEvent(this.app.workspace.on('layout-change', attachExisting));
+		this.registerEvent(this.app.workspace.on('window-open', (_workspaceWindow, win) => {
+			if (win) this.visibility.attach(win.document);
+		}));
+		this.registerEvent(this.app.workspace.on('window-close', (_workspaceWindow, win) => {
+			if (win) this.visibility.detach(win.document);
+		}));
+		this.registerEvent(this.app.metadataCache.on('changed', file => {
+			if (this.settings.selectorTag !== '' && this.settings.selectorTag !== '#') {
+				this.visibility.notify('availability', file.path);
+			}
+		}));
+		this.register(() => {
+			active = false;
+			this.visibility.dispose();
+		});
+	}
+
 	private onRightClick(event: MouseEvent, $cloze: HTMLElement | null) {
 		if(!$cloze) return;
 		if(!utils.isClozeHide($cloze)) return;
@@ -274,28 +311,17 @@ export default class ClozePlugin extends Plugin {
 		return view.getMode() === 'preview';
 	}
 
-	// Extract and verify tags - works in both preview and edit mode
+	// Rendering and commands follow the active note; bridge queries name their own note.
 	private checkTags(): boolean {
-		if (this.settings.selectorTag === '' || this.settings.selectorTag === "#") { // Skip of this feature is not used
-			return true;
-		}
+		return this.fileHasSelectorTag(this.app.workspace.getActiveViewOfType(MarkdownView)?.file ?? null);
+	}
 
-		const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
-		if (activeView) {
-			const { app, file } = activeView;
-			if (file) {
-				const cachedMetadata = app.metadataCache.getFileCache(file);
-				const tags = (cachedMetadata?.tags || []).map(t => t.tag);
-				const frontmatterTags = cachedMetadata?.frontmatter?.tags || [];
-				return [...frontmatterTags, ...tags].some((t:string) => {
-					if(!t.startsWith('#')) {
-						t = '#' + t;
-					}
-					return t.toLowerCase() === this.settings.selectorTag.toLowerCase();
-				});
-			}
-		}
-		return false;
+	private fileHasSelectorTag(file: TFile | null): boolean {
+		const selector = this.settings.selectorTag.toLowerCase();
+		if (selector === '' || selector === '#') return true;
+		if (!file) return false;
+		const metadata = this.app.metadataCache.getFileCache(file);
+		return !!metadata && (getAllTags(metadata) ?? []).some(tag => tag.toLowerCase() === selector);
 	}
 
 	async loadSettings() {
@@ -306,6 +332,7 @@ export default class ClozePlugin extends Plugin {
 	async saveSettings() {
 		await this.saveData(this.settings);
 		this.isPreviewHide = this.settings.defaultHide;
+		this.visibility.notify('settings');
 	}
 
 	clozeSelector = () => {
@@ -448,6 +475,8 @@ export default class ClozePlugin extends Plugin {
 		this.isPreviewHide = !this.isPreviewHide;
 		containers.forEach(container => this.toggleAllHide(container, this.isPreviewHide));
 		this.app.workspace.updateOptions();
+		// The visibility flag and Live Preview state are global, including split panes.
+		this.visibility.notify('toggle');
 	}
 
 	addCloze = (editor: Editor, needHint?: boolean) => {

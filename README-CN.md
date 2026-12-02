@@ -12,6 +12,8 @@ p.s.刚发现 [Spaced Repetition](https://www.stephenmwangi.com/obsidian-spaced-
 
 ## 使用
 
+与 [Mermaid Tools](https://github.com/over04/obsidian-mermaid-tools) 一起启用时，图内填空会跟随 Cloze 的全局显隐和本笔记的标签设置。
+
 ### 基本
 
 #### 自动转换
