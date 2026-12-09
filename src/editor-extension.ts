@@ -501,9 +501,14 @@ function getClozeLineKey(doc: string, cloze: ClozeRange, pos: number): string | 
 	return undefined;
 }
 
+export function belongsToEditor(el: Element, view: EditorView): boolean {
+	return el.closest('.cm-content') === view.contentDOM;
+}
+
 function collectLivePreviewClozeGroups(view: EditorView): MeasuredGroup[] {
 	const groups = new Map<string, MeasuredGroup>();
 	for (const fragment of Array.from(view.contentDOM.querySelectorAll<HTMLElement>('[data-cloze-line]'))) {
+		if (!belongsToEditor(fragment, view)) continue;
 		const line = fragment.dataset.clozeLine;
 		if (line === undefined) continue;
 		const editing = fragment.classList.contains('cm-cloze-cursor-inside');
@@ -521,6 +526,7 @@ function collectLivePreviewClozeGroups(view: EditorView): MeasuredGroup[] {
 		`${mathWidgetSelector} .cloze-math-content, ${mathWidgetSelector} .cm-cloze-enclosed-math`,
 	);
 	for (const answer of Array.from(mathAnswers)) {
+		if (!belongsToEditor(answer, view)) continue;
 		// Skip math already inside a [data-cloze-line] fragment so it is never measured or underlined twice.
 		if (answer.closest('[data-cloze-line]')) continue;
 		const editing = answer.dataset.clozeEditing === 'true';
@@ -551,16 +557,18 @@ const clozeHighlightLayer = layer({
 		if (!layerEl || !isLivePreview(view)) return [];
 
 		const origin = layerEl.getBoundingClientRect();
-		const padX = 2;
+		// CodeMirror LayerView.scale() already applies transform: scale(1/scaleX, 1/scaleY) on layerEl,
+		// so viewport rect deltas from origin map 1:1 to layer CSS coordinates without dividing by view.scale.
+		const padX = 2 * view.scaleX;
 		return collectLivePreviewClozeGroups(view)
 			.filter(group => group.editing)
 			.flatMap(group =>
 				measureUnderlineRows(group.fragments).map(row => new RectangleMarker(
 					'cloze-highlight-row',
-					(row.left - origin.left) / view.scaleX - padX,
-					(row.top - origin.top) / view.scaleY,
-					(row.right - row.left) / view.scaleX + padX * 2,
-					Math.max(1, (row.underline - row.top) / view.scaleY),
+					row.left - origin.left - padX,
+					row.top - origin.top,
+					(row.right - row.left) + padX * 2,
+					Math.max(1, row.underline - row.top),
 				)),
 			);
 	},
@@ -580,9 +588,9 @@ const clozeUnderlineLayer = layer({
 		return collectLivePreviewClozeGroups(view).flatMap(group =>
 			measureUnderlineRows(group.fragments).map(row => new RectangleMarker(
 				group.warning ? 'cloze-underline-row cloze-underline-warning' : 'cloze-underline-row',
-				(row.left - origin.left) / view.scaleX,
-				(row.underline - origin.top) / view.scaleY,
-				(row.right - row.left) / view.scaleX,
+				row.left - origin.left,
+				row.underline - origin.top,
+				row.right - row.left,
 				0,
 			)),
 		);
@@ -609,7 +617,10 @@ class ClozeEditorView {
 			if (this.livePreview !== isLivePreview(view)) {
 				this.queueRefresh();
 			}
-			if (records.some(({ target }) => (target as Element).matches?.(mathWidgetSelector))) {
+			if (records.some(({ target }) => {
+				const el = target as Element;
+				return Boolean(el.matches?.(mathWidgetSelector) && belongsToEditor(el, view));
+			})) {
 				this.docViewUpdate(view);
 			}
 		});
@@ -663,6 +674,7 @@ class ClozeEditorView {
 		const seenMath = new Set<Element>();
 
 		for (const widget of Array.from(view.contentDOM.querySelectorAll<HTMLElement>(mathWidgetSelector))) {
+			if (!belongsToEditor(widget, view)) continue;
 			const current = widget.querySelector('mjx-container');
 			const parent = widget.parentElement;
 			if (!current || !parent) continue;
@@ -831,6 +843,7 @@ class ClozeEditorView {
 		this.domObserver.disconnect();
 		this.restoreAllMath();
 		for (const math of Array.from(this.view.contentDOM.querySelectorAll(`${mathWidgetSelector} mjx-container`))) {
+			if (!belongsToEditor(math, this.view)) continue;
 			clearMathFallbackWarning(math.closest<HTMLElement>(mathWidgetSelector));
 			const original = this.renderedMath.get(math)?.original;
 			if (original) math.replaceWith(original);

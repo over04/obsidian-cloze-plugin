@@ -121,7 +121,7 @@ u.cloze.cloze-hide {
 
 /* Measured underline & hit-area layer anchored to non-fragmented block containers */
 .cloze-underline-host {
-	position: relative;
+	position: relative !important;
 }
 
 .cloze.cloze-measured-underline {
@@ -129,7 +129,9 @@ u.cloze.cloze-hide {
 }
 
 .cloze-underline-layer,
-.cloze-underline-row {
+.cloze-underline-row,
+.cm-cloze-highlights,
+.cm-cloze-underlines {
 	position: absolute;
 	pointer-events: none;
 }
