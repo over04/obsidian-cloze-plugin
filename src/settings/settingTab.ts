@@ -1,10 +1,10 @@
 import {
-  App,
-  Setting,
-  PluginSettingTab,
-} from "obsidian";
-import type ClozePlugin from "src/main";
-import lang from "src/lang";
+	App,
+	Setting,
+	PluginSettingTab,
+} from 'obsidian';
+import type ClozePlugin from 'src/main';
+import lang from 'src/lang';
 import { HINT_STRATEGY } from './settingData';
 
 class SettingTab extends PluginSettingTab {
@@ -18,7 +18,7 @@ class SettingTab extends PluginSettingTab {
 	display(): void {
 		const { containerEl } = this;
 		containerEl.empty();
-		containerEl.createEl("h1", { text: "Cloze" });
+		containerEl.createEl('h1', { text: 'Cloze' });
 		this.displayAutoConvert(containerEl);
 		this.displayCustomSetting(containerEl);
 		this.displayHintSetting(containerEl);
@@ -26,7 +26,7 @@ class SettingTab extends PluginSettingTab {
 		this.displayContact(containerEl);
 	}
 
-	displayAutoConvert(containerEl: HTMLElement) : void {
+	displayAutoConvert(containerEl: HTMLElement): void {
 		containerEl.createEl('h2', { text: lang.setting_auto_convert });
 		new Setting(containerEl)
 			.setName(lang.setting_highlight)
@@ -36,7 +36,7 @@ class SettingTab extends PluginSettingTab {
 				.onChange(value => {
 					this.plugin.settings.includeHighlighted = value;
 					this.plugin.saveSettings();
-				}))
+				}));
 		new Setting(containerEl)
 			.setName(lang.setting_bold)
 			.setDesc(lang.setting_bold_desc)
@@ -45,8 +45,8 @@ class SettingTab extends PluginSettingTab {
 				.onChange(value => {
 					this.plugin.settings.includeBolded = value;
 					this.plugin.saveSettings();
-				}))
-		
+				}));
+
 		new Setting(containerEl)
 			.setName(lang.setting_underline)
 			.setDesc(lang.setting_underline_desc)
@@ -55,7 +55,7 @@ class SettingTab extends PluginSettingTab {
 				.onChange(value => {
 					this.plugin.settings.includeUnderlined = value;
 					this.plugin.saveSettings();
-				}))
+				}));
 		new Setting(containerEl)
 			.setName(lang.setting_italics)
 			.setDesc(lang.setting_italics_desc)
@@ -64,7 +64,7 @@ class SettingTab extends PluginSettingTab {
 				.onChange(value => {
 					this.plugin.settings.includeItalics = value;
 					this.plugin.saveSettings();
-				}))
+				}));
 		new Setting(containerEl)
 			.setName(lang.setting_bracket)
 			.setDesc(lang.setting_bracket_desc)
@@ -73,7 +73,7 @@ class SettingTab extends PluginSettingTab {
 				.onChange(value => {
 					this.plugin.settings.includeBracketed = value;
 					this.plugin.saveSettings();
-				}))
+				}));
 		new Setting(containerEl)
 			.setName(lang.setting_curly_bracket)
 			.setDesc(lang.setting_curly_bracket_desc)
@@ -82,20 +82,20 @@ class SettingTab extends PluginSettingTab {
 				.onChange(value => {
 					this.plugin.settings.includeCurlyBrackets = value;
 					this.plugin.saveSettings();
-				}))
+				}));
 	}
 
-	displayCustomSetting(containerEl: HTMLElement) : void {
+	displayCustomSetting(containerEl: HTMLElement): void {
 		containerEl.createEl('h2', { text: lang.setting_custom_setting });
 		new Setting(containerEl)
-		.setName(lang.setting_selector_tag)
-		.setDesc(lang.setting_selector_tag_desc)
-		.addText((text) => text
-			.setValue(this.plugin.settings.selectorTag)
-			.onChange(async (value) => {
-				this.plugin.settings.selectorTag = this.sanitizeTag(value);
-				await this.plugin.saveSettings();
-			}));
+			.setName(lang.setting_selector_tag)
+			.setDesc(lang.setting_selector_tag_desc)
+			.addText(text => text
+				.setValue(this.plugin.settings.selectorTag)
+				.onChange(async value => {
+					this.plugin.settings.selectorTag = this.sanitizeTag(value);
+					await this.plugin.saveSettings();
+				}));
 		new Setting(containerEl)
 			.setName(lang.setting_hide_by_default)
 			.setDesc(lang.setting_hide_by_default_desc)
@@ -123,71 +123,72 @@ class SettingTab extends PluginSettingTab {
 					this.plugin.settings.fixedClozeWidth = value;
 					this.plugin.saveSettings();
 				}));
-		
 	}
 
-	displayHintSetting(containerEl: HTMLElement) : void {
-		// hint settings
+	displayHintSetting(containerEl: HTMLElement): void {
 		const settingEl = containerEl.createEl('div');
-		settingEl.createEl('h2', { text: 'Hint' });
+		settingEl.createEl('h2', { text: lang.setting_hint });
 		new Setting(settingEl)
-		.setName(lang.setting_hint_strategy)
-		.setDesc(lang.setting_hint_strategy_desc)
-		.addDropdown((comp)=>{
-			comp.addOptions({[HINT_STRATEGY.none]:'Off', [HINT_STRATEGY.count]:'By Count', [HINT_STRATEGY.percentage]:'By Percentage'});
-			comp.setValue(this.plugin.settings.hintStrategy.toString());
-			comp.onChange((val)=>{
-				this.plugin.settings.hintStrategy = Number(val);
-				initHintStrategyVaule(Number(val));
-				this.plugin.saveSettings();
+			.setName(lang.setting_hint_strategy)
+			.setDesc(lang.setting_hint_strategy_desc)
+			.addDropdown(comp => {
+				comp.addOptions({
+					[HINT_STRATEGY.none]: 'Off',
+					[HINT_STRATEGY.count]: 'By Count',
+					[HINT_STRATEGY.percentage]: 'By Percentage',
+				});
+				comp.setValue(this.plugin.settings.hintStrategy.toString());
+				comp.onChange(val => {
+					this.plugin.settings.hintStrategy = Number(val);
+					initHintStrategyValue(Number(val));
+					this.plugin.saveSettings();
+				});
 			});
-		})
-		
+
 		let hintStrategySetting: Setting | undefined;
-		const initHintStrategyVaule = (strategy: number) => {
-			if(hintStrategySetting) hintStrategySetting.settingEl.parentElement?.removeChild(hintStrategySetting.settingEl);
+		const initHintStrategyValue = (strategy: number) => {
+			if (hintStrategySetting) hintStrategySetting.settingEl.parentElement?.removeChild(hintStrategySetting.settingEl);
 			switch (strategy) {
 				case HINT_STRATEGY.none:
 					break;
 				case HINT_STRATEGY.count:
 					hintStrategySetting = new Setting(settingEl)
-					.setName(lang.setting_hint_by_count)
-					.setDesc(lang.setting_hint_by_count_desc)
-					.addText((text) => {
-						text
-						.setValue(this.plugin.settings.hintCount.toString())
-						.onChange(async (value) => {
-							const valueNumber = Number(value);
-							if(isNaN(valueNumber)) return;
-							this.plugin.settings.hintCount = valueNumber;
-							this.plugin.saveSettings();
+						.setName(lang.setting_hint_by_count)
+						.setDesc(lang.setting_hint_by_count_desc)
+						.addText(text => {
+							text
+								.setValue(this.plugin.settings.hintCount.toString())
+								.onChange(async value => {
+									const valueNumber = Number(value);
+									if (!Number.isFinite(valueNumber) || valueNumber < 0) return;
+									this.plugin.settings.hintCount = Math.floor(valueNumber);
+									this.plugin.saveSettings();
+								});
 						});
-					});
 					break;
 				case HINT_STRATEGY.percentage:
 					hintStrategySetting = new Setting(settingEl)
-					.setName(lang.setting_hint_by_percentage)
-					.setDesc(lang.setting_hint_by_percentage_desc)
-					.addText((text) => {
-						text
-						.setValue(this.plugin.settings.hintPercentage*100+'%')
-						.onChange(async (value) => {
-							const matches = value.match(/^(\d+)%$/);
-							if(!matches) return;
-							const valueNumber = Number(matches[1])/100;
-							if(isNaN(valueNumber)) return;
-							this.plugin.settings.hintPercentage = valueNumber;
-							this.plugin.saveSettings();
+						.setName(lang.setting_hint_by_percentage)
+						.setDesc(lang.setting_hint_by_percentage_desc)
+						.addText(text => {
+							text
+								.setValue(Math.round(this.plugin.settings.hintPercentage * 100) + '%')
+								.onChange(async value => {
+									const matches = value.trim().match(/^(\d+(?:\.\d+)?)%?$/);
+									if (!matches) return;
+									const pct = Number(matches[1]);
+									if (!Number.isFinite(pct) || pct < 0 || pct > 100) return;
+									this.plugin.settings.hintPercentage = pct / 100;
+									this.plugin.saveSettings();
+								});
 						});
-					});
 					break;
 			}
-		}
-		initHintStrategyVaule(Number(this.plugin.settings.hintStrategy));
+		};
+		initHintStrategyValue(Number(this.plugin.settings.hintStrategy));
 	}
 
-	displayEditorMenuSetting(containerEl: HTMLElement) : void {
-		// editor menu settings
+	displayEditorMenuSetting(containerEl: HTMLElement): void {
 		containerEl.createEl('h2', { text: lang.setting_editor_menu });
 		new Setting(containerEl)
 			.setName(lang.setting_editor_menu_add_cloze)
@@ -196,47 +197,33 @@ class SettingTab extends PluginSettingTab {
 				.onChange(value => {
 					this.plugin.settings.editorMenuAddCloze = value;
 					this.plugin.saveSettings();
-				}))
+				}));
 		new Setting(containerEl)
-		.setName(lang.setting_editor_menu_add_cloze_with_hint)
-		.addToggle(toggle => toggle
-			.setValue(this.plugin.settings.editorMenuAddClozeWithHint)
-			.onChange(value => {
-				this.plugin.settings.editorMenuAddClozeWithHint = value;
-				this.plugin.saveSettings();
-			}))
-		new Setting(containerEl)
-		.setName(lang.setting_editor_menu_remove_cloze)
-		.addToggle(toggle => toggle
-			.setValue(this.plugin.settings.editorMenuRemoveCloze)
-			.onChange(value => {
-				this.plugin.settings.editorMenuRemoveCloze = value;
-				this.plugin.saveSettings();
-			}))
+			.setName(lang.setting_editor_menu_add_cloze_with_hint)
+			.addToggle(toggle => toggle
+				.setValue(this.plugin.settings.editorMenuAddClozeWithHint)
+				.onChange(value => {
+					this.plugin.settings.editorMenuAddClozeWithHint = value;
+					this.plugin.saveSettings();
+				}));
 	}
 
-	displayContact(containerEl: HTMLElement) : void {
-		containerEl.createEl("p", { 
-			text: lang.setting_contact + " ",
-			cls: "setting-item-description"
-		}).createEl("a", {
-			text: "here",
-			href: "https://github.com/DearVikki/obsidian-cloze-plugin/issues",
+	displayContact(containerEl: HTMLElement): void {
+		containerEl.createEl('p', {
+			text: lang.setting_contact + ' ',
+			cls: 'setting-item-description',
+		}).createEl('a', {
+			text: 'here',
+			href: 'https://github.com/DearVikki/obsidian-cloze-plugin/issues',
 		});
 	}
 
-	// Check and clean up tags that are not (what I understand to be) well formed Obsidian tags.
+	// Sanitize Obsidian tags while preserving nested tags (#a/b) and Unicode/CJK characters (#复习).
 	sanitizeTag(tagInput: string): string {
-		const allowedCharacters = /^[a-zA-Z0-9-_]+$/;
-
-		// Remove initial '#' if present
-		const tagBody = tagInput.startsWith('#') ? tagInput.slice(1) : tagInput;
-		if (allowedCharacters.test(tagBody)) {
-			return '#' + tagBody;
-		}
-
-		// Hopefully never needed, this is where we replace disallowed characters with underscores
-		const sanitizedTagBody = tagBody.replace(/[^a-zA-Z0-9-_]/g, '_');
+		const trimmed = tagInput.trim();
+		const tagBody = trimmed.startsWith('#') ? trimmed.slice(1) : trimmed;
+		if (!tagBody) return '#';
+		const sanitizedTagBody = tagBody.replace(/[\s#!"$%&'()*+,.:;<=>?@[\\\]^`{|}~]/g, '_');
 		return '#' + sanitizedTagBody;
 	}
 }

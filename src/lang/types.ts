@@ -2,8 +2,10 @@ export interface Ilangs {
     add_cloze: string;
 	add_cloze_with_hint: string;
     remove_cloze: string;
+	toggle_selection_cloze: string;
     toggle_cloze: string;
 	reveal_more_hint: string;
+	math_cloze_fallback_warning: string;
     setting_selector_tag: string;
     setting_selector_tag_desc: string;
     setting_hide_by_default: string;

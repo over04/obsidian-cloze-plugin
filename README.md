@@ -24,9 +24,8 @@ By enabling the following settings, the corresponding text will also automatical
 
 Select any text and right-click to open the Editor Menu. 
 
-- Create cloze: Quickly convert the selection into a cloze.
-- Create cloze with hint: You will be prompted to input a hint for the cloze first.
-- Remove cloze: Batch remove clozes from the selected text.
+- Toggle cloze (Create / Remove cloze): One unified shortcut & editor menu action. If the selection contains or overlaps any existing cloze (or cursor is inside one), it removes those clozes while keeping your selection; if the selection is plain text, it wraps it into a cloze.
+- Create cloze with hint: You will be prompted to input a hint for the cloze (or edit the existing hint if a cloze is selected).
 
 <img src="https://raw.githubusercontent.com/dearvikki/obsidian-cloze-plugin/main/assets/editor-menu.png" width="400" />
 
@@ -112,7 +111,7 @@ body {
 
 ### Best practices
 
-- Enable Obsidian hotkey for "Add Cloze" could save you enough time for a cup of tea! <img src="https://raw.githubusercontent.com/dearvikki/obsidian-cloze-plugin/main/assets/hotkeys.png" width="700" /><img src="https://raw.githubusercontent.com/dearvikki/obsidian-cloze-plugin/main/assets/hotkeys2.png" width="700" />
+- Enable an Obsidian hotkey for "Toggle cloze" so you can create and cancel clozes with a single shortcut! <img src="https://raw.githubusercontent.com/dearvikki/obsidian-cloze-plugin/main/assets/hotkeys.png" width="700" /><img src="https://raw.githubusercontent.com/dearvikki/obsidian-cloze-plugin/main/assets/hotkeys2.png" width="700" />
 - Cloze-mate: [Spaced Repetition #review flag](https://www.stephenmwangi.com/obsidian-spaced-repetition/notes/) is a best mate for reviewing pages.
 
 ## Q&As

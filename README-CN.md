@@ -26,9 +26,8 @@ p.s.刚发现 [Spaced Repetition](https://www.stephenmwangi.com/obsidian-spaced-
 
 选中文本，点击右键唤出编辑器菜单。
 
-- 创建填空: 将所选区域转换为填空.
-- 创建带提示的填空： 会弹出弹框，以便于先录入提示. 提示后续会显示在填空中。
-- 移除填空: 移除选中文本里的所有填空.
+- 添加/取消填空（统一操作与快捷键）：将创建和取消合二为一。选中普通文本时自动添加填空；若选中区域包含或重叠任意已有填空（或光标停留在填空内），优先全部取消填空并保留选区（再按一次快捷键即可将整段重新设为填空）。
+- 添加带提示的填空：会弹出弹框录入提示（若选中已有填空则自动预填并更新提示）。
 
 <img src="https://raw.githubusercontent.com/dearvikki/obsidian-cloze-plugin/main/assets/editor-menu.png" width="400" />
 
@@ -113,7 +112,7 @@ body {
 
 ### 最佳实践
 
-- 将「添加填空」操作添加为 Obsidian 热键可以大大节省时间！<img src="https://raw.githubusercontent.com/dearvikki/obsidian-cloze-plugin/main/assets/hotkeys.png" width="700" /><img src="https://raw.githubusercontent.com/dearvikki/obsidian-cloze-plugin/main/assets/hotkeys2.png" width="700" />
+- 将「添加/取消填空」绑定为一个 Obsidian 热键，单个快捷键即可完成挖空与取消挖空！<img src="https://raw.githubusercontent.com/dearvikki/obsidian-cloze-plugin/main/assets/hotkeys.png" width="700" /><img src="https://raw.githubusercontent.com/dearvikki/obsidian-cloze-plugin/main/assets/hotkeys2.png" width="700" />
 - 页面温习好助手：[Spaced Repetition #review 标签](https://www.stephenmwangi.com/obsidian-spaced-repetition/notes/)
 
 ## Q&As

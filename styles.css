@@ -13,21 +13,30 @@ body {
 
 .cloze-custom,
 .cloze-auto-span,
-.cloze:not(u){
+.cloze:not(u) {
 	border-bottom: var(--cloze-underline-width) var(--cloze-underline-style) var(--cloze-underline-color) !important;
 	position: relative;
 }
 
 /* special for <u> */
-u.cloze.cloze-hide{
-	border-bottom: var(--cloze-underline-width) var(--cloze-underline-style) var(--cloze-underline-color) !important;
+u.cloze {
 	position: relative;
+}
+
+u.cloze.cloze-hide {
+	border-bottom: var(--cloze-underline-width) var(--cloze-underline-style) var(--cloze-underline-color) !important;
 }
 
 .cloze-custom,
 .cloze-auto-span,
-.cloze.cloze-hide{
+.cloze {
 	cursor: pointer;
+}
+
+.markdown-source-view .cloze,
+.markdown-source-view .cloze-custom,
+.markdown-source-view .cloze-auto-span {
+	cursor: text;
 }
 
 .cloze-hide:not(.cloze-hint) {
@@ -41,6 +50,7 @@ u.cloze.cloze-hide{
 	opacity: 0 !important;
 }
 
+/* Keep .cloze-content itself clickable as a native fallback; only block interactive descendants while hidden. */
 .cloze-hide .cloze-content,
 .cloze-hide mark,
 .cloze-hide u,
@@ -48,6 +58,12 @@ u.cloze.cloze-hide{
 .cloze-hide a {
 	color: transparent !important;
 	text-shadow: none !important;
+}
+
+.cloze-hide a,
+.cloze-hide button,
+.cloze-hide input,
+.cloze-hide summary {
 	pointer-events: none;
 }
 
@@ -56,7 +72,9 @@ u.cloze.cloze-hide{
 	white-space: nowrap;
 	width: var(--cloze-fixed-width);
 	display: inline-block;
+	vertical-align: bottom;
 	overflow: hidden;
+	border-bottom: var(--cloze-underline-width) var(--cloze-underline-style) var(--cloze-underline-color) !important;
 }
 
 /* cloze hint */
@@ -68,6 +86,10 @@ u.cloze.cloze-hide{
 	left: 0;
 	top: 0;
 	width: max-content;
+	max-width: min(40ch, 80vw);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	display: none;
 	pointer-events: none;
 }
@@ -80,24 +102,30 @@ u.cloze.cloze-hide{
 	line-height: normal;
 }
 
-.modal-hint-setting input{
+.modal-hint-setting input {
 	width: 100%;
 }
 
-
-/* Live Preview clozes remain visible and editable. */
+/* Live Preview clozes */
 .cm-cloze-content {
 	cursor: text !important;
 }
 
-.cm-cloze-cursor-inside {
+/* Full-height highlight box rendered behind content so tall inline math (cases/fractions) is covered seamlessly. */
+.cloze-highlight-row {
+	position: absolute;
+	pointer-events: none;
 	background-color: var(--background-modifier-hover);
-	border-radius: 2px;
+	border-radius: 3px;
+}
+
+/* Measured underline & hit-area layer anchored to non-fragmented block containers */
+.cloze-underline-host {
+	position: relative;
 }
 
 .cloze.cloze-measured-underline {
 	border-bottom: none !important;
-	isolation: isolate;
 }
 
 .cloze-underline-layer,
@@ -108,8 +136,9 @@ u.cloze.cloze-hide{
 
 .cloze-underline-layer {
 	inset: 0 auto auto 0;
-	width: 1px;
-	height: 1px;
+	width: 0;
+	height: 0;
+	overflow: visible;
 }
 
 .cloze-underline-row {
@@ -121,20 +150,29 @@ u.cloze.cloze-hide{
 	border-bottom: var(--cloze-underline-width) var(--cloze-underline-style) var(--cloze-underline-color);
 }
 
+.cloze-underline-row.cloze-underline-warning,
+.cloze-hit-area.cloze-underline-warning {
+	border-bottom-style: dashed;
+	border-bottom-color: var(--text-warning, #e07b00);
+}
+
+.cloze-math-fallback:not(.cloze-measured-underline) {
+	border-bottom-style: dashed !important;
+	border-bottom-color: var(--text-warning, #e07b00) !important;
+}
+
 .cloze-hit-area {
 	position: absolute;
 	box-sizing: content-box;
 	padding-bottom: var(--cloze-underline-gap);
-	/* Keep the hit area below clickable content such as links. */
-	z-index: -1;
+	pointer-events: none;
+}
+
+.cloze-hit-area.is-cloze-hidden {
 	pointer-events: auto;
 	cursor: pointer;
 }
 
 .markdown-source-view .cloze-hit-area {
-	pointer-events: none;
-}
-
-.cloze-fixed-width .cloze-hide > .cloze-underline-layer {
-	display: none;
+	pointer-events: none !important;
 }
